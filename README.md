@@ -65,3 +65,112 @@ AI-Research_Assistant/
 │   └── vector_store.py
 │
 ├── documents/
+├── frontend/
+├── tests/
+├── vector_store/
+├── .env.example
+├── .gitignore
+├── requirements.txt
+└── README.md
+```
+
+## Installation
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/kutalagaribalaji/AI-Research-Assistant.git
+cd AI-Research-Assistant
+```
+
+### 2. Create a virtual environment
+
+```bash
+python -m venv venv
+```
+
+### 3. Activate the virtual environment
+
+Windows PowerShell:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+### 4. Install dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 5. Configure Gemini API
+
+Create a `.env` file in the project root:
+
+```env
+GEMINI_API_KEY=your_gemini_api_key
+```
+
+Never commit your `.env` file or expose your API key.
+
+### 6. Start the application
+
+```bash
+python -m uvicorn app.main:app --reload
+```
+
+## API Documentation
+
+Once the application is running, open:
+
+- Swagger UI: http://127.0.0.1:8000/docs
+- Health Check: http://127.0.0.1:8000/health
+
+### Main Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | Application status |
+| GET | `/health` | Health check |
+| POST | `/documents/upload` | Upload PDF documents |
+| GET | `/documents/list` | List uploaded documents |
+| DELETE | `/documents/{filename}` | Delete a document |
+| POST | `/search/` | Semantic search using FAISS |
+| POST | `/ask/` | Conversational RAG using hybrid retrieval |
+| DELETE | `/ask/clear/{session_id}` | Clear conversation history |
+| POST | `/chat/` | General Gemini chat |
+
+## Testing
+
+Run individual test modules:
+
+```bash
+python -m tests.test_chunker
+python -m tests.test_embedding
+python -m tests.test_gemini
+python -m tests.test_general_gemini
+```
+
+Gemini tests require a valid API key and available API quota. API-dependent tests may fail when the provider's request limit is exhausted.
+
+## Current Limitations
+
+- Conversation history is stored in memory and resets when the server restarts.
+- Gemini API usage depends on the available model quota.
+- The frontend dashboard is not yet implemented.
+- Document storage and vector indexing are currently local.
+
+## Future Improvements
+
+- Build an interactive Streamlit or React frontend.
+- Add persistent conversation storage using SQLite.
+- Implement document source citations and page references.
+- Add retrieval reranking.
+- Add automated API and integration tests.
+- Deploy the application.
+
+## Author
+
+**Balaji Kutalagari**
+
+GitHub: [@kutalagaribalaji](https://github.com/kutalagaribalaji)
