@@ -16,29 +16,72 @@ router = APIRouter(
 )
 
 
+# Request models
 class QuestionRequest(BaseModel):
     query: str
     session_id: str = Field(min_length=1, max_length=100)
     top_k: int = Field(default=3, ge=1, le=5)
 
 
-class ClearRequest(BaseModel):
-    session_id: str = Field(min_length=1, max_length=100)
+# Step 1: Rewrite follow-up questions
+def contextualize_question(query: str, history: list):
+
+    if not history:
+        return query
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are a question contextualization assistant. "
+                "Rewrite the latest user question as a standalone "
+                "question using the conversation history. "
+                "Resolve references such as it, they, this and that. "
+                "Do not answer the question. "
+                "Return only the rewritten question."
+            )
+        }
+    ]
+
+    messages.extend(history)
+
+    messages.append({
+        "role": "user",
+        "content": query
+    })
+
+    rewritten_question = generate_answer(messages)
+
+    return rewritten_question.strip()
 
 
+# Step 2: Conversational RAG endpoint
 @router.post("/")
 def ask_question(request: QuestionRequest):
 
     if not request.query.strip():
         raise HTTPException(
             status_code=400,
-            detail="Question cannot be empty"
+            detail="Question cannot be empty."
         )
 
     try:
-        # 1. Retrieve relevant document chunks
-        results = hybrid_search(
+
+        # Get previous conversation
+        history = get_history(request.session_id)
+
+        # Contextualize the current question
+        search_query = contextualize_question(
             request.query,
+            history
+        )
+
+        print("Original question:", request.query)
+        print("Contextualized question:", search_query)
+
+        # Hybrid retrieval using BM25 + FAISS + RRF
+        results = hybrid_search(
+            search_query,
             top_k=request.top_k
         )
 
@@ -48,7 +91,7 @@ def ask_question(request: QuestionRequest):
                 detail="No relevant document content found."
             )
 
-        # 2. Build document context
+        # Build document context
         context = "\n\n".join(
             [
                 f"Source: {item['filename']}\n"
@@ -58,17 +101,16 @@ def ask_question(request: QuestionRequest):
             ]
         )
 
-        # 3. Get previous conversation
-        history = get_history(request.session_id)
-
-        # 4. Prepare Gemini messages
+        # Prepare Gemini messages
         messages = [
             {
                 "role": "system",
                 "content": (
                     "You are an AI research assistant. "
-                    "Answer using the provided document context "
-                    "and relevant conversation history. "
+                    "Answer the user's question using only "
+                    "the provided document context. "
+                    "Use conversation history to understand "
+                    "follow-up questions. "
                     "If the documents do not contain enough "
                     "information, clearly say so. "
                     "Mention source filenames and chunk IDs. "
@@ -78,8 +120,10 @@ def ask_question(request: QuestionRequest):
             }
         ]
 
+        # Add conversation history
         messages.extend(history)
 
+        # Add current question and retrieved context
         messages.append({
             "role": "user",
             "content": (
@@ -88,10 +132,10 @@ def ask_question(request: QuestionRequest):
             )
         })
 
-        # 5. Generate answer
+        # Generate answer using Gemini
         answer = generate_answer(messages)
 
-        # 6. Save conversation
+        # Save conversation only after successful answer
         add_message(
             request.session_id,
             "user",
@@ -104,7 +148,7 @@ def ask_question(request: QuestionRequest):
             answer
         )
 
-        # 7. Return answer
+        # Prepare source references
         sources = [
             {
                 "filename": item["filename"],
@@ -116,6 +160,7 @@ def ask_question(request: QuestionRequest):
 
         return {
             "question": request.query,
+            "search_query": search_query,
             "answer": answer,
             "session_id": request.session_id,
             "sources": sources,
@@ -124,12 +169,6 @@ def ask_question(request: QuestionRequest):
                 get_history(request.session_id)
             )
         }
-
-    except FileNotFoundError as error:
-        raise HTTPException(
-            status_code=404,
-            detail=str(error)
-        )
 
     except HTTPException:
         raise
@@ -143,6 +182,7 @@ def ask_question(request: QuestionRequest):
         )
 
 
+# Step 3: Clear conversation history
 @router.delete("/clear/{session_id}")
 def clear_conversation(session_id: str):
 
