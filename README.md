@@ -32,7 +32,11 @@ Retrieve relevant content using BM25 and FAISS.
 Combine retrieval rankings using Reciprocal Rank Fusion.
 Send relevant context to Gemini.
 Generate an answer using the retrieved document content.
+
+
 Project Structure
+
+
 AI-Research_Assistant/
 │
 ├── app/
